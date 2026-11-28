@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System.Collections.Generic;
 using System.Linq;
@@ -9,7 +9,7 @@ public class RemoverStayableOfPattern<TSquare> : ModificatorOfPattern<TSquare> w
     public RemoverStayableOfPattern(IEnumerable<TSquare> squares) => Squares = squares.ToHashSet();
     public override Pattern<TSquare> Apply(Pattern<TSquare> sequence)
     {
-        //var squares = sequence.DataWithSetStayable(Squares, Stayable.NotStay);
-        return new Pattern<TSquare>(/*squares*/);
+        var squares = sequence.DataWithSetStayable(Squares, Stayable.NotStay);
+        return new Pattern<TSquare>(squares);
     }
 }
