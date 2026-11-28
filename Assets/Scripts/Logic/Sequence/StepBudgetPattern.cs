@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -19,7 +19,7 @@ public readonly struct StepBudgetPattern : ISequence<Square, StepBudgetPattern>
         _maxSteps = maxSteps;
         _activeAxes = activeAxes;
         _relativePositions = relativePositions;
-        HaveStayable = guaranteesAtLeastOneStayable;
+        GuaranteesAtLeastOneStayable = guaranteesAtLeastOneStayable;
         _cachedHash = cachedHash;
     }
 
@@ -70,9 +70,9 @@ public readonly struct StepBudgetPattern : ISequence<Square, StepBudgetPattern>
         bool hasStay = false;
         foreach (var s in _relativePositions.Values)
             if (s == Stayable.Stay) { hasStay = true; break; }
-        HaveStayable = hasStay;
+        GuaranteesAtLeastOneStayable = hasStay;
 
-        _cachedHash = ComputeHash(_relativePositions, HaveStayable, maxSteps, activeAxes);
+        _cachedHash = ComputeHash(_relativePositions, GuaranteesAtLeastOneStayable, maxSteps, activeAxes);
     }
 
     private static int ComputeHash(ImmutableDictionary<Square, Stayable> relativePositions, bool guarantee, int maxSteps, MultipleAxes activeAxes)
@@ -102,7 +102,7 @@ public readonly struct StepBudgetPattern : ISequence<Square, StepBudgetPattern>
         return list;
     }
 
-    public bool HaveStayable { get; }
+    public bool GuaranteesAtLeastOneStayable { get; }
     public int MaxSteps => _maxSteps;
     public MultipleAxes ActiveAxes => _activeAxes;
     public IReadOnlyCollection<Square> StayCells => _stayCells;
