@@ -1,32 +1,36 @@
-﻿#nullable enable
-
 using System.Collections.Generic;
 
-public abstract class SequenceEnumerable<TPosition> : ISequenceEnumerator<TPosition> where TPosition : struct
+public abstract class SequenceEnumerable<TPosition> : ISequenceEnumerator<TPosition>
+    where TPosition : struct
 {
-    protected SequenceEnumerable(TPosition start, int maxDepth)
+    private static readonly IReadOnlyDictionary<TPosition, Attackable> _emptyAttackable
+        = new Dictionary<TPosition, Attackable>();
+
+    protected SequenceEnumerable(TPosition start)
     {
         StartPosition = start;
-        MaxDepth = maxDepth;
     }
 
-    protected abstract List<TPosition> CreateOnlyAblesPositions { get; }
-    protected abstract Dictionary<TPosition, bool> CreateAllPositions { get; }
+    protected abstract List<TPosition> CreateOnlyStayablesPositions { get; }
+    protected abstract Dictionary<TPosition, Stayable> CreateAllPossiblePositions { get; }
 
-    public bool SupportsExplicitAttackable { get; }
-    public int MaxDepth { get; }
     public TPosition StartPosition { get; protected set; }
-    public List<TPosition> PositionsAble => CreateOnlyAblesPositions;
-    public Dictionary<TPosition, bool> PositionsAll => CreateAllPositions;
+    public List<TPosition> PositionsStayables => CreateOnlyStayablesPositions;
+    public Dictionary<TPosition, Stayable> PositionsAll => CreateAllPossiblePositions;
+
+    public virtual bool SupportsExplicitAttackable => false;
+    public virtual int MaxDepth => int.MaxValue;
+    public virtual IReadOnlyDictionary<TPosition, Attackable> PositionsAttackable => _emptyAttackable;
 
     protected abstract bool ProtectedCanMoveTo(IPath<TPosition> path);
 
-    public abstract bool CanReach(TPosition target);
-    public bool CanFollow(IPath<TPosition> path)
+    public bool CanMoveTo(IPath<TPosition> path)
     {
         if (!path.Positions[0].Equals(StartPosition)) return false;
         return ProtectedCanMoveTo(path);
     }
+
+    public abstract bool CanMoveTo(TPosition target);
     public abstract IEnumerable<TPosition> GetNeighbors(TPosition cell);
     public abstract IPath<TPosition> CombinePositionsIntoPath(TPosition[] positions);
 }
