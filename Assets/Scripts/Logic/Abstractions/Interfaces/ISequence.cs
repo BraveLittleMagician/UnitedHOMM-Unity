@@ -8,5 +8,5 @@ public interface ISequence : ICopyable<ISequence>
 
 public interface ISequence<TPosition, TSelf> : ISequence where TPosition : struct
 {
-    public ISequenceEnumerator<TPosition> GetEnumerator(TPosition start);
+    public ISequenceEnumerator<TPosition> GetEnumerator(TPosition start); 
 }
