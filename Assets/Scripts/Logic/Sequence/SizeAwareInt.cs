@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -19,7 +19,7 @@ public sealed class SizeAwareInt : ISequence<int, SizeAwareInt>, IDisposable
         _eventBus.Subscribe<DeckSizeChangedEvent>(OnDeckSizeChanged);
     }
 
-    public bool HaveStayable => _count > 0;
+    public bool GuaranteesAtLeastOneStayable => _count > 0;
 
     public ISequenceEnumerator<int> GetEnumerator(int start) => new Enumerator(start, () => _count);
 
