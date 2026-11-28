@@ -1,6 +1,6 @@
 ﻿#nullable enable
 
-public interface ISequence : ICopyable<ISequence> 
+public interface ISequence : ICopyable<ISequence>
 {
     int Count { get; }
     int CountOfAbles { get; }
