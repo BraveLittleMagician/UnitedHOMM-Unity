@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -10,55 +10,69 @@ public readonly struct Pattern<TSquare> : ISequence<TSquare, Pattern<TSquare>> w
     private static readonly int[] _fullRange = { -1, 0, 1 };
     private static readonly int[] _zeroRange = { 0 };
     private readonly int _cachedHash;
-    private readonly ImmutableDictionary<TSquare, bool> _squares;
+    private readonly ImmutableDictionary<TSquare, Stayable> _squares;
 
-    private Pattern(ImmutableDictionary<TSquare, bool> squares, bool recalculate)
+    private Pattern(ImmutableDictionary<TSquare, Stayable> squares, bool recalculate)
     {
-        ImmutableDictionary<TSquare, bool> finalSquares;
+        ImmutableDictionary<TSquare, Stayable> finalSquares;
         if (recalculate)
         {
             var connected = GetConnectedToOrigin(squares.Keys);
-            var sb = ImmutableDictionary.CreateBuilder<TSquare, bool>();
+            var sb = ImmutableDictionary.CreateBuilder<TSquare, Stayable>();
             foreach (var s in connected)
-                sb.Add(s, s.IsZero ? default : squares[s]);
+                sb.Add(s, s.IsZero ? Stayable.NotStay : squares[s]);
             finalSquares = sb.ToImmutable();
         }
         else
+        {
             finalSquares = squares;
+        }
 
         _squares = finalSquares;
-
-        CountOfAbles = finalSquares.Values.Count(v => v == true);
+        CountOfStayables = finalSquares.Values.Count(v => v == Stayable.Stay);
         MaxDepth = ComputeMaxDepth(finalSquares);
         _cachedHash = ComputeHash(finalSquares);
     }
+
     public Pattern(TSquare square)
     {
-        var builder = ImmutableDictionary.CreateBuilder<TSquare, bool>();
+        var builder = ImmutableDictionary.CreateBuilder<TSquare, Stayable>();
+        builder.Add(new TSquare(), Stayable.NotStay);
         var center = new TSquare();
-
-        builder.Add(center, default);
-
-        TSquare cell = square.IsAdjacent(center) ? square : center.WithOffset(1, 0, 0, 0);
-
-        builder.Add(cell, true);
+        TSquare cell;
+        if (square.IsAdjacent(center)) cell = square;
+        else cell = center.WithOffset(1, 0, 0, 0);
+        builder.Add(cell, Stayable.Stay);
 
         _squares = builder.ToImmutable();
-        CountOfAbles = 1;
+        CountOfStayables = 1;
         MaxDepth = ComputeMaxDepth(_squares);
         _cachedHash = ComputeHash(_squares);
     }
-    public Pattern(ImmutableDictionary<TSquare, bool> squares) : this(squares, recalculate: true) { }
 
-    public int MaxDepth { get; }
+    public Pattern(ImmutableDictionary<TSquare, Stayable> squares)
+        : this(squares, recalculate: true) { }
+
+    // Computed: true, если сейчас в паттерне есть хотя бы одна stayable-клетка.
+    // После Step 4a это runtime-диагностика, а не config-гарантия
+    // (обездвиживание модификатором допустимо).
+    public bool GuaranteesAtLeastOneStayable => CountOfStayables > 0;
     public int Count => _squares.Count;
-    public int CountOfAbles { get; }
-    public ImmutableDictionary<TSquare, bool> Values => _squares;
+    public int MaxDepth { get; }
+    public int CountOfStayables { get; }
+    public ImmutableDictionary<TSquare, Stayable> Values => _squares;
 
-    private ImmutableArray<KeyValuePair<TSquare, bool>>? ComputeAdded(IEnumerable<TSquare> newSquares, bool purpose)
+    private static int ComputeHash(ImmutableDictionary<TSquare, Stayable> squares)
+    {
+        var hash = new HashCode();
+        foreach (var kv in squares) { hash.Add(kv.Key); hash.Add(kv.Value); }
+        return hash.ToHashCode();
+    }
+
+    private ImmutableArray<KeyValuePair<TSquare, Stayable>>? ComputeAdded(IEnumerable<TSquare> newSquares, Stayable stayable)
     {
         var squares = _squares;
-        var builder = ImmutableArray.CreateBuilder<KeyValuePair<TSquare, bool>>();
+        var builder = ImmutableArray.CreateBuilder<KeyValuePair<TSquare, Stayable>>();
         var seen = new HashSet<TSquare>();
         foreach (var s in newSquares)
         {
@@ -66,17 +80,12 @@ public readonly struct Pattern<TSquare> : ISequence<TSquare, Pattern<TSquare>> w
             bool touches = false;
             foreach (var neighbor in GetNeighbors(s))
                 if (squares.ContainsKey(neighbor)) { touches = true; break; }
-            if (touches) builder.Add(new KeyValuePair<TSquare, bool>(s, purpose));
+            if (touches) builder.Add(new KeyValuePair<TSquare, Stayable>(s, stayable));
         }
         return builder.Count == 0 ? null : builder.ToImmutable();
     }
-    private HashSet<TSquare>? ComputeForChange(IEnumerable<TSquare> ienum)
-    {
-        var squares = _squares;
-        var forChange = ienum.Where(s => !s.IsZero && squares.ContainsKey(s)).ToHashSet();
-        return forChange.Count == 0 ? null : forChange;
-    }
-    private (HashSet<TSquare>? forRemove, ImmutableDictionary<TSquare, bool>? newSquares) ComputeRemoval(IEnumerable<TSquare> ienum)
+
+    private (HashSet<TSquare>? forRemove, ImmutableDictionary<TSquare, Stayable>? newSquares) ComputeRemoval(IEnumerable<TSquare> ienum)
     {
         if (_squares.Count == 1) return (null, null);
         var squares = _squares;
@@ -84,11 +93,12 @@ public readonly struct Pattern<TSquare> : ISequence<TSquare, Pattern<TSquare>> w
         if (forRemove.Count == 0) return (null, null);
         return (forRemove, squares.RemoveRange(forRemove));
     }
-    private static int ComputeHash(ImmutableDictionary<TSquare, bool> squares)
+
+    private HashSet<TSquare>? ComputeForChange(IEnumerable<TSquare> ienum)
     {
-        var hash = new HashCode();
-        foreach (var kv in squares) { hash.Add(kv.Key); hash.Add(kv.Value); }
-        return hash.ToHashCode();
+        var squares = _squares;
+        var forChange = ienum.Where(s => !s.IsZero && squares.ContainsKey(s)).ToHashSet();
+        return forChange.Count == 0 ? null : forChange;
     }
 
     private static (int[] dy, int[] dz, int[] dw) GetRanges(MultipleAxes axes) => axes switch
@@ -99,6 +109,7 @@ public readonly struct Pattern<TSquare> : ISequence<TSquare, Pattern<TSquare>> w
         MultipleAxes.Four => (_fullRange, _fullRange, _fullRange),
         _ => throw new ArgumentOutOfRangeException(nameof(axes)),
     };
+
     private static IEnumerable<TSquare> GetNeighbors(TSquare pos)
     {
         var (dyRange, dzRange, dwRange) = GetRanges(pos.ActiveAxes);
@@ -111,6 +122,7 @@ public readonly struct Pattern<TSquare> : ISequence<TSquare, Pattern<TSquare>> w
                         yield return pos.WithOffset(dx, dy, dz, dw);
                     }
     }
+
     private static HashSet<TSquare> GetConnectedToOrigin(IEnumerable<TSquare> cells)
     {
         var cellSet = new HashSet<TSquare>(cells);
@@ -132,7 +144,8 @@ public readonly struct Pattern<TSquare> : ISequence<TSquare, Pattern<TSquare>> w
         }
         return result;
     }
-    private static int ComputeMaxDepth(ImmutableDictionary<TSquare, bool> squares)
+
+    private static int ComputeMaxDepth(ImmutableDictionary<TSquare, Stayable> squares)
     {
         var origin = new TSquare();
         if (!squares.ContainsKey(origin)) return 0;
@@ -154,32 +167,61 @@ public readonly struct Pattern<TSquare> : ISequence<TSquare, Pattern<TSquare>> w
         return maxDepth;
     }
 
+    public Pattern<TSquare> WithAdded(TSquare square, Stayable stayable) => WithAdded(new[] { square }, stayable);
     public Pattern<TSquare> WithRemoved(TSquare square) => WithRemoved(new[] { square });
-    public Pattern<TSquare> WithAdded(TSquare square, bool purpose) => WithAdded(new[] { square }, purpose);
-    public Pattern<TSquare> WithSetStayable(TSquare square, bool purpose) => WithSetStayable(new[] { square }, purpose);
+    public Pattern<TSquare> WithSetStayable(TSquare square, Stayable stayable) => WithSetStayable(new[] { square }, stayable);
+
+    public ImmutableDictionary<TSquare, Stayable> DataWithAdded(TSquare square, Stayable stayable) => DataWithAdded(new[] { square }, stayable);
+    public ImmutableDictionary<TSquare, Stayable> DataWithRemoved(TSquare square) => DataWithRemoved(new[] { square });
+    public ImmutableDictionary<TSquare, Stayable> DataWithSetStayable(TSquare square, Stayable stayable) => DataWithSetStayable(new[] { square }, stayable);
+
+    public Pattern<TSquare> WithAdded(IEnumerable<TSquare> newSquares, Stayable stayable)
+    {
+        var added = ComputeAdded(newSquares, stayable);
+        if (added == null) return this;
+        return new Pattern<TSquare>(_squares.SetItems(added.Value), recalculate: false);
+    }
+
+    public ImmutableDictionary<TSquare, Stayable> DataWithAdded(IEnumerable<TSquare> newSquares, Stayable stayable)
+    {
+        var added = ComputeAdded(newSquares, stayable);
+        if (added == null) return _squares;
+        return _squares.SetItems(added.Value);
+    }
+
     public Pattern<TSquare> WithRemoved(IEnumerable<TSquare> ienum)
     {
         var (forRemove, newSquares) = ComputeRemoval(ienum);
         if (forRemove == null) return this;
         return new Pattern<TSquare>(newSquares!, recalculate: true);
     }
-    public Pattern<TSquare> WithAdded(IEnumerable<TSquare> ienum, bool purpose)
+
+    public ImmutableDictionary<TSquare, Stayable> DataWithRemoved(IEnumerable<TSquare> ienum)
     {
-        var added = ComputeAdded(ienum, purpose);
-        if (added == null) return this;
-        return new Pattern<TSquare>(_squares.SetItems(added.Value), recalculate: false);
+        var (forRemove, newSquares) = ComputeRemoval(ienum);
+        if (forRemove == null) return _squares;
+        return newSquares!;
     }
-    public Pattern<TSquare> WithSetStayable(IEnumerable<TSquare> ienum, bool purpose)
+
+    public Pattern<TSquare> WithSetStayable(IEnumerable<TSquare> ienum, Stayable stayable)
     {
         var forChange = ComputeForChange(ienum);
         if (forChange == null) return this;
-        var newDict = _squares.SetItems(forChange.Select(s => new KeyValuePair<TSquare, bool>(s, purpose)));
+        var newDict = _squares.SetItems(forChange.Select(s => new KeyValuePair<TSquare, Stayable>(s, stayable)));
         return new Pattern<TSquare>(newDict, recalculate: false);
     }
+
+    public ImmutableDictionary<TSquare, Stayable> DataWithSetStayable(IEnumerable<TSquare> ienum, Stayable stayable)
+    {
+        var forChange = ComputeForChange(ienum);
+        if (forChange == null) return _squares;
+        return _squares.SetItems(forChange.Select(s => new KeyValuePair<TSquare, Stayable>(s, stayable)));
+    }
+
+    public override string ToString() => $"Паттерн с {Count} клетками, из них {CountOfStayables} стоячих";
     public Pattern<TSquare> Copy() => this;
     ISequence ICopyable<ISequence>.Copy() => this;
     public ISequenceEnumerator<TSquare> GetEnumerator(TSquare start) => new Enumerable(_squares, start, MaxDepth);
-    public override string ToString() => $"Паттерн с {Count} клетками, из них {CountOfAbles} активных";
 
     public bool Equals(Pattern<TSquare> other)
     {
@@ -190,7 +232,7 @@ public readonly struct Pattern<TSquare> : ISequence<TSquare, Pattern<TSquare>> w
         foreach (var kv in _squares)
         {
             if (!other._squares.TryGetValue(kv.Key, out var v)) return false;
-            if (!EqualityComparer<bool>.Default.Equals(kv.Value, v)) return false;
+            if (!EqualityComparer<Stayable>.Default.Equals(kv.Value, v)) return false;
         }
         return true;
     }
@@ -202,14 +244,45 @@ public readonly struct Pattern<TSquare> : ISequence<TSquare, Pattern<TSquare>> w
 
     private class Enumerable : SequenceEnumerable<TSquare>
     {
-        private readonly ImmutableDictionary<TSquare, bool> _baseSquares;
+        private readonly ImmutableDictionary<TSquare, Stayable> _baseSquares;
+        private Dictionary<TSquare, Stayable>? _allPositionsCache;
+        private List<TSquare>? _onlyStayablesCache;
 
-        private Dictionary<TSquare, bool>? _allPositionsCache;
-        private List<TSquare>? _onlyAblesCache;
-
-        public Enumerable(ImmutableDictionary<TSquare, bool> baseSquares, TSquare startSquare, int maxDepth) : base(startSquare, maxDepth)
+        public Enumerable(ImmutableDictionary<TSquare, Stayable> baseSquares, TSquare startSquare, int maxDepth) : base(startSquare)
         {
             _baseSquares = baseSquares;
+            MaxDepth = maxDepth;
+        }
+
+        public override int MaxDepth { get; }
+
+        protected override Dictionary<TSquare, Stayable> CreateAllPossiblePositions
+        {
+            get
+            {
+                if (_allPositionsCache != null) return _allPositionsCache;
+                var dict = new Dictionary<TSquare, Stayable> { [StartPosition] = Stayable.NotStay };
+                foreach (var (relPos, stayable) in _baseSquares)
+                {
+                    var absPos = StartPosition.Add(relPos);
+                    if (absPos.Equals(StartPosition)) dict[absPos] = Stayable.NotStay;
+                    else dict[absPos] = stayable;
+                }
+                _allPositionsCache = dict;
+                return dict;
+            }
+        }
+
+        protected override List<TSquare> CreateOnlyStayablesPositions
+        {
+            get
+            {
+                if (_onlyStayablesCache != null) return _onlyStayablesCache;
+                _onlyStayablesCache = CreateAllPossiblePositions
+                    .Where(kv => kv.Value == Stayable.Stay)
+                    .Select(kv => kv.Key).ToList();
+                return _onlyStayablesCache;
+            }
         }
 
         protected override bool ProtectedCanMoveTo(IPath<TSquare> path)
@@ -217,41 +290,14 @@ public readonly struct Pattern<TSquare> : ISequence<TSquare, Pattern<TSquare>> w
             var positions = path.Positions;
             if (positions.Count < 2) return false;
             if (positions.Count - 1 > MaxDepth) return false;
-            var all = CreateAllPositions;
+            var all = CreateAllPossiblePositions;
             foreach (var pos in positions)
                 if (!all.ContainsKey(pos)) return false;
-            return all.TryGetValue(positions[^1], out var purpose) && purpose == true;
-        }
-        protected override Dictionary<TSquare, bool> CreateAllPositions
-        {
-            get
-            {
-                if (_allPositionsCache != null) return _allPositionsCache;
-                var dict = new Dictionary<TSquare, bool> { [StartPosition] = new ()};
-                foreach (var (relPos, purpose) in _baseSquares)
-                {
-                    var absPos = StartPosition.Add(relPos);
-                    if (absPos.Equals(StartPosition)) 
-                        dict[absPos] = new ();
-                    else dict[absPos] = purpose;
-                }
-                _allPositionsCache = dict;
-                return dict;
-            }
-        }
-        protected override List<TSquare> CreateOnlyAblesPositions
-        {
-            get
-            {
-                if (_onlyAblesCache != null) return _onlyAblesCache;
-                _onlyAblesCache = CreateAllPositions
-                    .Where(kv => kv.Value == true)
-                    .Select(kv => kv.Key).ToList();
-                return _onlyAblesCache;
-            }
+            return all.TryGetValue(positions[^1], out var stayable) && stayable == Stayable.Stay;
         }
 
-        public override bool CanReach(TSquare target) => CreateAllPositions.TryGetValue(target, out var purpose) && purpose == true;
+        public override bool CanMoveTo(TSquare target)
+            => CreateAllPossiblePositions.TryGetValue(target, out var stayable) && stayable == Stayable.Stay;
 
         public override IEnumerable<TSquare> GetNeighbors(TSquare square) => square.UnitNeighbors();
         public override IPath<TSquare> CombinePositionsIntoPath(TSquare[] positions) => new PathSequence<TSquare>(positions);
