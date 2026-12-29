@@ -7,7 +7,6 @@ EditorBuildSettings:
   m_Scenes:
   - enabled: 1
     path: Assets/Scenes/Playground.unity
-    guid: c7d6b698228a5154fae5f3c4fe88e865
+    guid: 99c9720ab356a0642a771bea13969a05
   m_configObjects:
-    com.unity.input.settings: {fileID: 11400000, guid: 359178e5e937d564fb8e526f6348b7a7, type: 2}
-    com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 26a82c6068b2d6e4999ee75d711d1002, type: 3}
+    com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 0f0dd52ed64b0ff4d8bb865c02d798b8, type: 3}
