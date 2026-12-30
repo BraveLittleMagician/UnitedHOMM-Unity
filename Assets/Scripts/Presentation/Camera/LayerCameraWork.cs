@@ -9,6 +9,7 @@ public sealed class LayerCameraWork : MonoBehaviour, IRunnable, IDisposable
     [SerializeField] private float _padding = 1.15f;
     [SerializeField] private string _activeLayerName = "ActiveLayer";
     [SerializeField] private string _decorLayerName = "LayerViewDecor";
+    [SerializeField] private string _layersLayerName = "Layers";
 
     private LoaderOfBoard _boardLoader = null!;
     private LayerPresenter _layerPresenter = null!;
@@ -37,14 +38,12 @@ public sealed class LayerCameraWork : MonoBehaviour, IRunnable, IDisposable
         if (activeLayerLayer < 0) throw new InvalidOperationException($"Слой '{_activeLayerName}' не найден.");
 
         int decorLayer = LayerMask.NameToLayer(_decorLayerName);
-        if (decorLayer < 0)
-        {
-            _layerCamera.cullingMask = 1 << activeLayerLayer;
-        }
-        else
-        {
-            _layerCamera.cullingMask = (1 << activeLayerLayer) | (1 << decorLayer);
-        }
+        if (decorLayer < 0) throw new InvalidOperationException($"Слой '{_decorLayerName}' не найден.");
+
+        int layersLayer = LayerMask.NameToLayer(_layersLayerName);
+        if (layersLayer < 0) throw new InvalidOperationException($"Слой '{_layersLayerName}' не найден.");
+
+        _layerCamera.cullingMask = (1 << activeLayerLayer) | (1 << decorLayer) | (1 << layersLayer);
 
         _layerPresenter.LayoutChanged += UpdateCamera;
         _viewState.LayerRollChanged += UpdateCamera;

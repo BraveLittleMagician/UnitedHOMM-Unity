@@ -24,6 +24,7 @@ public sealed class ActionChoiceUI : EventSubscriberBehaviour
 
     private void OnGUI()
     {
+        if (_pendingModalManager == null) return;
         var pending = _pendingModalManager.CurrentChoice;
         bool shouldBlock = pending != null;
         UpdateBlocking(shouldBlock);

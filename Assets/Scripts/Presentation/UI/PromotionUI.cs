@@ -24,6 +24,7 @@ public sealed class PromotionUI : EventSubscriberBehaviour
 
     private void OnGUI()
     {
+        if (_pendingModalManager == null) return;
         var pending = _pendingModalManager.CurrentPromotion;
         bool shouldBlock = pending != null;
         UpdateBlocking(shouldBlock);

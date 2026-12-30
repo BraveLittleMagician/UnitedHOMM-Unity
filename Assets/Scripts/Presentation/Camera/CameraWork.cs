@@ -12,6 +12,7 @@ public class CameraWork : EventSubscriberBehaviour, IRunnable,
     [SerializeField] private float _minDistance = 5f;
     [SerializeField] private float _maxDistance = 60f;
     [SerializeField] private float _snapDistance = 5f;
+    [SerializeField] private string _decorLayerName = "LayerViewDecor";
 
     private Camera _camera = null!;
     private LoaderOfBoard _boardLoader = null!;
@@ -50,8 +51,9 @@ public class CameraWork : EventSubscriberBehaviour, IRunnable,
         if (_camera == null) throw new InvalidOperationException("CameraWork не инициализирован.");
 
         _camera.rect = new Rect(0f, 0f, ViewportLayout.LeftCameraWidthFraction, 1f);
-        int decorLayer = LayerMask.NameToLayer("LayerViewDecor");
-        if (decorLayer >= 0) _camera.cullingMask &= ~(1 << decorLayer);
+        int decorLayer = LayerMask.NameToLayer(_decorLayerName);
+        if (decorLayer < 0) throw new InvalidOperationException($"Слой '{_decorLayerName}' не найден.");
+        _camera.cullingMask &= ~(1 << decorLayer);
 
         Vector3 angles = transform.eulerAngles;
         _model.Initialize(angles.y, angles.x, angles.z, _distance);
